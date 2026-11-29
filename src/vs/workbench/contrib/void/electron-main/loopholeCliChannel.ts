@@ -131,15 +131,23 @@ function resolveBinary(explicit?: string, probePath = true): string {
 function findBinary(probePath: boolean): string {
 	const exe = process.platform === 'win32' ? 'loophole.exe' : 'loophole';
 	const cliExe = process.platform === 'win32' ? 'loophole-cli.exe' : 'loophole-cli';
-	// A packaged build puts the app in <install>/resources/app next to the
-	// executable, so every candidate is resolved from there - not from two
-	// directories above it, which only worked for the dev electron layout.
+	// Electron's resources directory is where the packaging step drops the CLI:
+	//   Windows / Linux: <install>/resources
+	//   macOS:           <App>.app/Contents/Resources
+	// Deriving it from dirname(execPath) is only right on Windows and Linux. On
+	// macOS the executable lives in Contents/MacOS, so <dir>/resources/... never
+	// exists and a bundled CLI would never be found.
 	const dir = path.dirname(process.execPath);
+	const resourcesDir = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+		?? path.join(dir, 'resources');
+	// Deliberately no `<resources>/app/bin/<exe>` entry (`loophole` without `-cli`):
+	// on Linux and macOS that exact path is the editor's own launcher script, so it
+	// always exists, was returned as "the CLI", and made `serve` exit 0 instead of
+	// letting the resolver fall through to PATH or the self-heal download.
 	const candidates = [
-		path.join(dir, 'resources', 'app', 'bin', cliExe),
-		path.join(dir, 'resources', 'app', 'bin', exe),
+		path.join(resourcesDir, cliExe),
+		path.join(resourcesDir, 'app', 'bin', cliExe),
 		path.join(dir, 'resources', cliExe),
-		path.join(dir, 'resources', exe),
 		path.join(dir, 'bin', cliExe),
 		// `install.sh` and the npm global package both drop the binary here.
 		path.join(homedir(), '.loophole', 'bin', cliExe),

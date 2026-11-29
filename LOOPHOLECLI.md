@@ -23,10 +23,13 @@ IPC channel name: `void-channel-loopholeCli`.
 
 1. The renderer calls `connect()` (settings Status page, or automatically on sidebar mount).
 2. The main process resolves the binary:
-   1. `LOOPHOLE_CLI_BIN` env override
-   2. `<app>/resources/app/bin/loophole(.exe)`
-   3. `<app>/resources/loophole-cli(.exe)` — where the packaging step drops it
-   4. `loophole-cli` / `loophole` on `PATH`
+   1. `<resources>/loophole-cli(.exe)` — where the builder's `scripts/bundle-cli.sh` drops it
+      (`<resources>` is `<install>/resources` on Windows/Linux and
+      `<App>.app/Contents/Resources` on macOS, i.e. `process.resourcesPath`)
+   2. `<resources>/app/bin/loophole-cli(.exe)`
+   3. `~/.loophole/bin/` (install script / self-heal download)
+   4. `LOOPHOLE_CLI_BIN` env override
+   5. `loophole-cli` / `loophole` on `PATH`
 3. It picks a free loopback port, generates a per-launch password, exports it to the child
    as `OPENCODE_SERVER_PASSWORD` (the CLI refuses to boot without one), and spawns
    `loophole-cli serve --port <n> --hostname 127.0.0.1`.
