@@ -2,6 +2,16 @@
 
 This changelog starts at **v2.2.11**. Earlier Loophole IDE releases were not consistently recorded in this file.
 
+## Unreleased
+
+### Expert Canvas
+- Expert settings moved out of the Expert Canvas into **Settings > Experts**. The settings button in the canvas is gone.
+- Each expert can now have its own **prompt**, **rules** and **skills**. Your prompt is added to the built-in one, or replaces it if you turn that on.
+- New setting: `loophole.experts.custom`.
+- Karl (Engineer) can now run commands as well as edit files, so he can build and run what he writes.
+- QA now sends problems back to the engineer. When Jake's verdict is FAIL or PASS WITH ISSUES, his report goes to Karl (or Nora) to fix, then Jake checks again. This repeats up to 2 times.
+- Rewrote the expert prompts so they act instead of narrating: tool call first, no running commentary, finish the whole job, and a short final message instead of a long summary.
+
 ## v2.2.12 - 2026-11-28
 
 ### Expert Canvas

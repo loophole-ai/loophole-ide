@@ -20,6 +20,7 @@
  *      user in the canvas, unless auto-approve is on or the action is preset
  *      as always-allowed in Settings.
  *   3. A per-expert model, passed as `cliModel`.
+ *   4. The user's per-expert prompt, rules and skills from Settings > Experts.
  */
 
 import type { ILLMMessageService } from '../../../../common/sendLLMMessageService.js';
@@ -27,6 +28,7 @@ import type { ILoopholeCliService } from '../../../../common/loopholeCliService.
 import type { CliPermissionRequest, CliToolState } from '../../../../common/sendLLMMessageTypes.js';
 import { expertCanvasStore, expertModelRef, expertsAutoApproveSettingId } from './expertCanvasStore.js';
 import { ExpertDef, expertById } from './expertDefs.js';
+import { composeExpertPrompt, readExpertCustomization } from './expertCustomization.js';
 
 const REQUEST_POLL_TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -97,7 +99,10 @@ export const runExpert = async (args: RunExpertArgs): Promise<string> => {
 		return '';
 	}
 
-	const systemMessage = `${expert.prompt}\n\n${accessSummary(expert)}`;
+	// The user's own prompt, rules and skills (Settings > Experts) go on top of
+	// the role prompt. The access summary always comes last, so a custom or
+	// replaced prompt can never hide what this role is allowed to do.
+	const systemMessage = `${composeExpertPrompt(expert, readExpertCustomization(config, expert.id))}\n\n${accessSummary(expert)}`;
 
 	// The CLI lists tools as one ordered snapshot per update; remember what has
 	// already been shown so each call is added once and then updated in place.
@@ -223,6 +228,27 @@ export const runExpert = async (args: RunExpertArgs): Promise<string> => {
 	store.setExpertStatus(expert.id, 'done');
 	store.finalizeLastMessage(expert.id);
 	return result.fullText;
+};
+
+// ── QA verdict ───────────────────────────────────────────────────────────────
+
+/**
+ * What the QA engineer concluded: `pass`, `issues` (PASS WITH ISSUES) or `fail`.
+ * Read from the closing `VERDICT:` line. `unknown` means no verdict was found,
+ * and the team does not loop on that: sending work back for a verdict that was
+ * never given would just burn a round.
+ */
+export type QaVerdict = 'pass' | 'issues' | 'fail' | 'unknown';
+
+export const parseQaVerdict = (report: string): QaVerdict => {
+	const lines = report.split('\n').map(l => l.trim()).filter(Boolean).slice(-3).reverse();
+	for (const line of lines) {
+		const m = line.match(/^\W*(?:VERDICT\s*[:\-]\s*)?(PASS WITH ISSUES|PASS|FAIL)\b/i);
+		if (!m) continue;
+		const v = m[1].toUpperCase();
+		return v === 'PASS' ? 'pass' : v === 'FAIL' ? 'fail' : 'issues';
+	}
+	return 'unknown';
 };
 
 // ── Sara's plan parsing ─────────────────────────────────────────────────────

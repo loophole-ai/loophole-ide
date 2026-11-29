@@ -34,6 +34,8 @@ export const LoopholeExpertsModelsSettingId = 'loophole.experts.models';
 export const LoopholeExpertsDisabledSettingId = 'loophole.experts.disabled';
 /** Expert Canvas: let experts edit files and run commands without asking. */
 export const LoopholeExpertsAutoApproveSettingId = 'loophole.experts.autoApprove';
+/** Expert Canvas: per-expert custom prompt, rules and skills (`{ [expertId]: { prompt, replacePrompt, rules, skills } }`). */
+export const LoopholeExpertsCustomSettingId = 'loophole.experts.custom';
 
 export const LoopholeNotificationCategorySettingId = (category: 'chatErrors' | 'applyChanges' | 'commitMessages' | 'voice') =>
 	`loophole.notifications.${category}`;
@@ -130,6 +132,31 @@ configurationRegistry.registerConfiguration({
 			type: 'boolean',
 			description: nls.localize('loophole.experts.autoApprove', 'Let Expert Canvas experts edit files and run commands without asking first.'),
 			default: false,
+		},
+		[LoopholeExpertsCustomSettingId]: {
+			type: 'object',
+			additionalProperties: {
+				type: 'object',
+				properties: {
+					prompt: { type: 'string' },
+					replacePrompt: { type: 'boolean' },
+					rules: { type: 'array', items: { type: 'string' } },
+					skills: {
+						type: 'array',
+						items: {
+							type: 'object',
+							properties: {
+								id: { type: 'string' },
+								name: { type: 'string' },
+								instructions: { type: 'string' },
+								enabled: { type: 'boolean' },
+							},
+						},
+					},
+				},
+			},
+			description: nls.localize('loophole.experts.custom', 'Custom prompt, rules and skills per Expert Canvas expert. Edit them in Settings > Experts.'),
+			default: {},
 		},
 		'loophole.updates.checkOnStartup': {
 			type: 'boolean',

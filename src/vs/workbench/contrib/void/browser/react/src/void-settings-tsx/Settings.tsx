@@ -28,6 +28,7 @@ import { CliNotificationsTab } from './cli-settings/CliNotificationsTab.js'
 import { CliStatusTab } from './cli-settings/CliStatusTab.js'
 import { CliAboutTab } from './cli-settings/CliAboutTab.js'
 import { CliPermissionsTab } from './cli-settings/CliPermissionsTab.js'
+import { ExpertsTab } from './cli-settings/ExpertsTab.js'
 
 type Tab =
 	| 'models'
@@ -38,6 +39,7 @@ type Tab =
 	| 'commitMessage'
 	| 'notifications'
 	| 'permissions'
+	| 'experts'
 	| 'status'
 	| 'general'
 	| 'mcp'
@@ -53,6 +55,7 @@ const navItems: { tab: Tab, label: string }[] = [
 	{ tab: 'commitMessage', label: 'Commit Message' },
 	{ tab: 'notifications', label: 'Notifications' },
 	{ tab: 'permissions', label: 'Permissions' },
+	{ tab: 'experts', label: 'Experts' },
 	{ tab: 'status', label: 'Status' },
 	{ tab: 'general', label: 'General' },
 	{ tab: 'mcp', label: 'MCP' },
@@ -609,6 +612,10 @@ export const Settings = () => {
 
 							<div className={shouldShowTab('permissions') ? '' : 'hidden'}>
 								{selectedSection === 'permissions' || selectedSection === 'all' ? <ErrorBoundary><CliPermissionsTab /></ErrorBoundary> : null}
+							</div>
+
+							<div className={shouldShowTab('experts') ? '' : 'hidden'}>
+								{selectedSection === 'experts' || selectedSection === 'all' ? <ErrorBoundary><ExpertsTab onManageModels={() => setSelectedSection('models')} /></ErrorBoundary> : null}
 							</div>
 
 							<div className={shouldShowTab('status') ? '' : 'hidden'}>
