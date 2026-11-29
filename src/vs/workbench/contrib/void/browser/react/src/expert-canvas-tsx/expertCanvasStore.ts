@@ -126,6 +126,14 @@ class ExpertCanvasStore {
 		this.notify();
 	}
 
+	/** Back to the empty state: no run, no transcripts, no tool activity. */
+	clear() {
+		this.rejectAllApprovals();
+		this.state = { currentGoal: '', isRunning: false, experts: resetExperts() };
+		this.toolActivities = [];
+		this.notify();
+	}
+
 	setRunning(running: boolean) {
 		this.state = { ...this.state, isRunning: running };
 		this.notify();

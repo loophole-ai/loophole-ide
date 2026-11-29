@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------*/
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronRight, FileText, Loader2, Pencil, Search, Terminal, X } from 'lucide-react';
 import '../styles.css';
 import { useAccessor, useIsDark } from '../util/services.js';
 import {
@@ -11,6 +12,8 @@ import {
 	expertCanvasStore,
 	expertModelRef,
 	modelLabel,
+	type ExpertState,
+	type ToolActivity,
 } from './expertCanvasStore.js';
 import { VOID_TOGGLE_SETTINGS_ACTION_ID } from '../../../voidSettingsPane.js';
 import { EXPERTS, expertById, toolDisplayName } from './expertDefs.js';
@@ -134,33 +137,331 @@ const MentionDropdown = ({ query, onSelect }: { query: string; onSelect: (id: st
 	);
 };
 
-// ── Pending tool approval ─────────────────────────────────────────────────────
-const ApprovalRow = ({ title, toolName, onApprove, onReject }: {
-	title: string;
-	toolName: string;
-	onApprove: () => void;
-	onReject: () => void;
-}) => (
-	<div className="flex items-center gap-2 px-2 py-1.5 rounded bg-yellow-400/10 border border-yellow-400/30">
-		<span className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-pulse flex-shrink-0" />
-		<div className="flex-1 min-w-0">
-			<div className="text-[10px] text-loophole-fg-1 truncate">{title}</div>
-			<div className="text-[9px] text-loophole-fg-4">{toolDisplayName(toolName)} · waiting for you</div>
-		</div>
+// ── Live activity feed ────────────────────────────────────────────────────────
+//
+// Shown in place of the expert grid once a run starts. Each expert that has been
+// asked to work gets a card: its task, the tool calls it is making, and a short
+// summary when it finishes. Edits and commands that need the user's OK are asked
+// inside the card of the expert that wants them.
+
+type TurnKind = 'working' | 'waiting' | 'done' | 'failed' | 'queued';
+
+const PILL_CLS: Record<TurnKind, string> = {
+	working: 'text-yellow-400 bg-yellow-400/10',
+	waiting: 'text-blue-400 bg-blue-400/10',
+	done:    'text-green-400 bg-green-400/10',
+	failed:  'text-red-400 bg-red-400/10',
+	queued:  'text-loophole-fg-4 border border-loophole-border-3',
+};
+
+const PLAN_DOT_CLS: Record<TurnKind, string> = {
+	working: 'bg-yellow-400',
+	waiting: 'bg-blue-400',
+	done:    'bg-green-400',
+	failed:  'bg-red-400',
+	queued:  'bg-loophole-border-2',
+};
+
+/** Wall-clock time each expert spent working, for the "Done · 14s" pill. */
+const useExpertTimings = (experts: ExpertState[]): Record<string, string> => {
+	const ref = useRef<Record<string, { start: number; end?: number }>>({});
+	const times = ref.current;
+	const now = Date.now();
+	const out: Record<string, string> = {};
+	for (const e of experts) {
+		const cur = times[e.id];
+		if (e.status === 'working') {
+			if (!cur || cur.end) times[e.id] = { start: now };
+		} else if (e.status === 'done' || e.status === 'failed') {
+			if (cur && !cur.end) cur.end = now;
+		} else {
+			delete times[e.id];
+		}
+		const t = times[e.id];
+		if (t?.end) {
+			const secs = Math.max(1, Math.round((t.end - t.start) / 1000));
+			out[e.id] = secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`;
+		}
+	}
+	return out;
+};
+
+const lastOutputOf = (e: ExpertState): string => {
+	for (let i = e.messages.length - 1; i >= 0; i--) {
+		const m = e.messages[i];
+		if (m.role === 'assistant' && m.content.trim()) return m.content;
+	}
+	return '';
+};
+
+/** One bullet per non-empty line, without the markdown list markers. */
+const summaryLines = (text: string): string[] =>
+	text.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+\.)\s+/, '').trim()).filter(Boolean);
+
+/** The task an expert was given, taken from the message the pipeline sent it. */
+const taskOf = (e: ExpertState, planned?: string): string => {
+	if (e.id === 'sara') return 'Choosing who is needed for this goal';
+	const first = e.messages.find(m => m.role === 'user')?.content ?? '';
+	const fromSara = first.match(/Your task from Sara:\s*(.+)/);
+	const line = (fromSara ? fromSara[1] : (first.split('\n')[0] || planned || '')).trim();
+	return line.length > 140 ? `${line.slice(0, 139)}…` : line;
+};
+
+/** `read Settings.tsx` -> `Settings.tsx`. */
+const toolTarget = (t: ToolActivity): string =>
+	t.title.toLowerCase().startsWith(t.toolName.toLowerCase()) ? t.title.slice(t.toolName.length).trim() : t.title;
+
+const ToolIcon = ({ name }: { name: string }) => {
+	const n = name.toLowerCase();
+	const cls = 'flex-shrink-0 text-loophole-fg-4';
+	if (/(bash|shell|command|run)/.test(n)) return <Terminal size={12} className={cls} />;
+	if (/(edit|write|patch|create|delete)/.test(n)) return <Pencil size={12} className={cls} />;
+	if (/(grep|glob|search|find|list)/.test(n)) return <Search size={12} className={cls} />;
+	return <FileText size={12} className={cls} />;
+};
+
+/** Renders `code` spans and drops stray markdown bold markers. */
+const Inline = ({ text }: { text: string }) => (
+	<>
+		{text.split(/(`[^`]+`)/).map((part, i) =>
+			part.length > 2 && part.startsWith('`') && part.endsWith('`')
+				? <code key={i} className="font-mono text-[10px] bg-loophole-bg-2 rounded px-1">{part.slice(1, -1)}</code>
+				: <React.Fragment key={i}>{part.replace(/\*\*/g, '')}</React.Fragment>
+		)}
+	</>
+);
+
+const FeedAvatar = ({ expert, size = 28 }: { expert: ExpertState | (typeof EXPERTS)[number]; size?: number }) => (
+	<img
+		src={expert.avatar}
+		alt={expert.name}
+		width={size}
+		height={size}
+		className="rounded-md flex-shrink-0 border border-loophole-border-4"
+		style={{ imageRendering: 'pixelated', width: size, height: size }}
+	/>
+);
+
+const ToolRow = ({ tool }: { tool: ToolActivity }) => {
+	const right =
+		tool.status === 'success' ? <Check size={12} className="text-green-400" />
+			: tool.status === 'error' || tool.status === 'rejected' ? <X size={12} className="text-red-400" />
+				: tool.status === 'awaiting-approval' ? null
+					: <Loader2 size={12} className="animate-spin text-yellow-400" />;
+	return (
+		<li className="flex items-center gap-2 px-2.5 py-0.5 text-[11px] text-loophole-fg-3" title={tool.result}>
+			<ToolIcon name={tool.toolName} />
+			<span className="flex-shrink-0">{toolDisplayName(tool.toolName)}</span>
+			<code className="font-mono text-loophole-fg-1 truncate min-w-0">{toolTarget(tool)}</code>
+			<span className="ml-auto flex-shrink-0 flex">{right}</span>
+		</li>
+	);
+};
+
+const ApproveBox = ({ expertName, tool }: { expertName: string; tool: ToolActivity }) => (
+	<div className="m-2 p-2 rounded-md border border-blue-400/45 bg-blue-400/10 flex items-center gap-2 flex-wrap">
+		<span className="flex-1 min-w-[120px] text-[11px] text-loophole-fg-1 break-words">
+			{expertName} wants to {toolDisplayName(tool.toolName).toLowerCase()}{' '}
+			<code className="font-mono text-[10px]">{toolTarget(tool)}</code>
+		</span>
 		<button
-			onClick={onApprove}
-			className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors flex-shrink-0"
+			type="button"
+			onClick={() => expertCanvasStore.resolveApproval(tool.id, false)}
+			className="text-[11px] px-2 py-0.5 rounded border border-loophole-border-3 text-loophole-fg-2 hover:border-loophole-border-1 transition-colors"
 		>
-			Allow
+			Reject
 		</button>
 		<button
-			onClick={onReject}
-			className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors flex-shrink-0"
+			type="button"
+			onClick={() => expertCanvasStore.resolveApproval(tool.id, true)}
+			className="text-[11px] px-2 py-0.5 rounded bg-blue-500 text-white font-semibold hover:brightness-110 transition"
 		>
-			Deny
+			Approve
 		</button>
 	</div>
 );
+
+const SummaryBox = ({ lines, failed }: { lines: string[]; failed: boolean }) => (
+	<div className={`mt-2 rounded-lg border px-2.5 py-2 ${failed ? 'border-red-400/35 bg-red-400/10' : 'border-green-400/35 bg-green-400/10'}`}>
+		<div className={`flex items-center gap-1.5 text-[11px] font-semibold mb-0.5 ${failed ? 'text-red-400' : 'text-green-400'}`}>
+			{failed ? <X size={13} /> : <Check size={13} />}
+			{failed ? 'Failed' : 'Summary'}
+		</div>
+		<ul className="list-disc pl-4 text-[11px] text-loophole-fg-1 space-y-0.5 max-h-48 overflow-y-auto break-words">
+			{lines.map((l, i) => <li key={i}><Inline text={l} /></li>)}
+		</ul>
+	</div>
+);
+
+const ExpertTurn = ({ expert, kind, task, tools, elapsed, isRunning, children }: {
+	expert: ExpertState;
+	kind: TurnKind;
+	task: string;
+	tools: ToolActivity[];
+	elapsed?: string;
+	isRunning: boolean;
+	children?: React.ReactNode;
+}) => {
+	// Open while the expert works so its steps are visible, then fold away once
+	// it is done and the summary has taken over.
+	const [open, setOpen] = useState(true);
+	useEffect(() => {
+		if (expert.status === 'working') setOpen(true);
+		else if (expert.status === 'done') setOpen(false);
+	}, [expert.status]);
+
+	const isSara = expert.id === 'sara';
+	const pending = tools.filter(t => t.status === 'awaiting-approval');
+	const working = kind === 'working' || kind === 'waiting';
+	const showWork = !isSara && (tools.length > 0 || working);
+
+	const pill =
+		kind === 'working' ? <>{<Loader2 size={11} className="animate-spin" />}{isSara ? 'Planning' : 'Working'}</>
+			: kind === 'waiting' ? <>Waiting for you</>
+				: kind === 'done' ? <><Check size={11} />{isSara ? 'Plan ready' : `Done${elapsed ? ` · ${elapsed}` : ''}`}</>
+					: kind === 'failed' ? <>Failed</>
+						: <>{isRunning ? 'Waiting' : 'Not run'}</>;
+
+	const out = lastOutputOf(expert);
+	const lines = (kind === 'done' && !isSara) || kind === 'failed' ? summaryLines(out) : [];
+
+	return (
+		<div className={`flex gap-2.5 ${kind === 'queued' ? 'opacity-70' : ''}`}>
+			<FeedAvatar expert={expert} />
+			<div className="flex-1 min-w-0">
+				<div className="flex items-center gap-1.5 min-h-[28px] flex-wrap">
+					<span className="text-sm font-semibold text-loophole-fg-1">{expert.name}</span>
+					<span className="text-[10px] text-loophole-fg-4">{expert.role}</span>
+					<span className={`ml-auto inline-flex items-center gap-1 text-[10px] px-2 py-px rounded-full ${PILL_CLS[kind]}`}>{pill}</span>
+				</div>
+				{task && <p className="text-[11px] text-loophole-fg-3 mb-1.5 break-words">{task}</p>}
+
+				{showWork && (
+					<div className={`rounded-lg border bg-loophole-bg-1 overflow-hidden ${working ? 'border-yellow-400/35' : 'border-loophole-border-4'}`}>
+						{working && <div className="h-0.5 bg-yellow-400/60 animate-pulse" />}
+						<button
+							type="button"
+							onClick={() => setOpen(o => !o)}
+							aria-expanded={open}
+							className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left text-[11px] text-loophole-fg-3 hover:bg-loophole-bg-2 transition-colors"
+						>
+							<ChevronRight size={12} className={`flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
+							<span>{working ? `${expert.name} is working` : 'Show work'}</span>
+							<span className="ml-auto text-[10px] text-loophole-fg-4">{tools.length} step{tools.length === 1 ? '' : 's'}</span>
+						</button>
+						{open && tools.length > 0 && (
+							<ul className="border-t border-loophole-border-4 py-1">
+								{tools.map(t => <ToolRow key={t.id} tool={t} />)}
+							</ul>
+						)}
+						{pending.map(t => <ApproveBox key={t.id} expertName={expert.name} tool={t} />)}
+					</div>
+				)}
+
+				{children}
+				{lines.length > 0 && <SummaryBox lines={lines} failed={kind === 'failed'} />}
+			</div>
+		</div>
+	);
+};
+
+const ActivityFeed = ({ experts, toolActivities, goal, enabledIds, isRunning }: {
+	experts: ExpertState[];
+	toolActivities: ToolActivity[];
+	goal: string;
+	enabledIds: string[];
+	isRunning: boolean;
+}) => {
+	const scrollRef = useRef<HTMLDivElement>(null);
+	const stickToBottom = useRef(true);
+	const timings = useExpertTimings(experts);
+
+	// Sara's plan, parsed the same way the pipeline parses it, so the plan shown
+	// here is always the plan that is actually being run.
+	const sara = experts.find(e => e.id === 'sara');
+	const saraOut = sara?.status === 'done' ? lastOutputOf(sara) : '';
+	const planSteps = useMemo(
+		() => (saraOut ? parsePlan(goal, saraOut, enabledIds).steps : []),
+		[goal, saraOut, enabledIds],
+	);
+
+	const plannedTask = new Map(planSteps.map(s => [s.expertId, s.task]));
+	const order = ['sara', ...planSteps.map(s => s.expertId), ...EXPERTS.map(e => e.id)];
+	const seen = new Set<string>();
+	const visible = order
+		.filter(id => !seen.has(id) && !!seen.add(id))
+		.map(id => experts.find(e => e.id === id))
+		.filter((e): e is ExpertState => !!e)
+		// An expert appears once it has something to show, or once Sara has
+		// queued it. Experts she did not assign never appear.
+		.filter(e => e.messages.length > 0 || e.status === 'working' || (plannedTask.has(e.id) && e.status === 'idle'));
+
+	const toolsOf = (id: string) => toolActivities.filter(t => t.expertId === id);
+	const kindOf = (e: ExpertState): TurnKind =>
+		e.status === 'working' ? (toolsOf(e.id).some(t => t.status === 'awaiting-approval') ? 'waiting' : 'working')
+			: e.status === 'done' ? 'done'
+				: e.status === 'failed' ? 'failed'
+					: 'queued';
+
+	// Follow new activity, unless the user has scrolled up to read something.
+	useEffect(() => {
+		const el = scrollRef.current;
+		if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+	});
+
+	return (
+		<div
+			ref={scrollRef}
+			onScroll={e => {
+				const el = e.currentTarget;
+				stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+			}}
+			className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-3.5"
+		>
+			{goal && (
+				<div className="self-end max-w-[90%] rounded-lg rounded-br-sm border border-loophole-border-3 bg-loophole-bg-1 px-2.5 py-1.5 text-sm text-loophole-fg-1 whitespace-pre-wrap break-words">
+					{goal}
+				</div>
+			)}
+
+			{visible.map(expert => {
+				const kind = kindOf(expert);
+				return (
+					<ExpertTurn
+						key={expert.id}
+						expert={expert}
+						kind={kind}
+						task={taskOf(expert, plannedTask.get(expert.id))}
+						tools={toolsOf(expert.id)}
+						elapsed={timings[expert.id]}
+						isRunning={isRunning}
+					>
+						{expert.id === 'sara' && kind === 'done' && planSteps.length > 0 && (
+							<div className="rounded-lg border border-loophole-border-4 bg-loophole-bg-1 px-2.5 py-2">
+								<div className="text-[11px] text-loophole-fg-3 mb-1.5 line-clamp-2 break-words">Goal: {goal}</div>
+								<ol className="space-y-1">
+									{planSteps.map(step => {
+										const member = experts.find(e => e.id === step.expertId);
+										if (!member) return null;
+										return (
+											<li key={step.expertId} className="flex items-center gap-2 text-[11px] text-loophole-fg-3">
+												<span className={`w-2 h-2 rounded-full flex-shrink-0 ${PLAN_DOT_CLS[kindOf(member)]}`} />
+												<FeedAvatar expert={member} size={18} />
+												<span className="min-w-0 break-words">
+													<b className="font-semibold text-loophole-fg-2">{member.name}</b> · {step.task}
+												</span>
+											</li>
+										);
+									})}
+								</ol>
+							</div>
+						)}
+					</ExpertTurn>
+				);
+			})}
+		</div>
+	);
+};
 
 // ── Main ExpertCanvas ─────────────────────────────────────────────────────────
 export const ExpertCanvas = () => {
@@ -209,10 +510,10 @@ export const ExpertCanvas = () => {
 		skipped: storeExperts.filter(e => e.status === 'skipped').length,
 	};
 
-	const pendingApprovals = useMemo(
-		() => toolActivities.filter(t => t.status === 'awaiting-approval'),
-		[toolActivities],
-	);
+	// Once a run starts, the grid gives way to the live activity feed. With no run
+	// (or after Clear) the original grid is shown unchanged.
+	const showFeed = isRunning || storeExperts.some(e => e.status !== 'idle' || e.messages.length > 0);
+	const enabledIds = useMemo(() => enabledExperts.map(e => e.id), [enabledExperts]);
 
 	const openToggle = useCallback(() => {
 		accessor.get('ICommandService').executeCommand(OPEN_EXPERT_CANVAS_TOGGLE_ACTION_ID);
@@ -393,6 +694,15 @@ export const ExpertCanvas = () => {
 				{/* ── Header ── */}
 				<div className="flex-shrink-0 flex items-center px-3 pt-3 pb-2 border-b border-loophole-border-4">
 					<span className="text-sm font-semibold text-loophole-fg-1 flex-1">Experts</span>
+					{showFeed && !isRunning && (
+						<button
+							onClick={() => expertCanvasStore.clear()}
+							className="text-[10px] text-loophole-fg-4 hover:text-loophole-fg-2 px-1.5 py-0.5 mr-1 rounded border border-transparent hover:border-loophole-border-3 transition-colors"
+							title="Clear this run and go back to the expert list"
+						>
+							Clear
+						</button>
+					)}
 					<button
 						onClick={openToggle}
 						className="text-[10px] text-loophole-fg-4 hover:text-loophole-fg-2 px-1.5 py-0.5 rounded border border-transparent hover:border-loophole-border-3 transition-colors"
@@ -421,23 +731,40 @@ export const ExpertCanvas = () => {
 					)}
 				</div>
 
-				{/* ── Pending approvals ── */}
-				{pendingApprovals.length > 0 && (
-					<div className="flex-shrink-0 px-2 py-1.5 space-y-1 border-b border-loophole-border-4 bg-yellow-400/5">
-						{pendingApprovals.map(t => (
-							<ApprovalRow
-								key={t.id}
-								title={t.title}
-								toolName={t.toolName}
-								onApprove={() => expertCanvasStore.resolveApproval(t.id, true)}
-								onReject={() => expertCanvasStore.resolveApproval(t.id, false)}
-							/>
-						))}
-					</div>
+				{/* ── Run view: roster strip + live activity ── */}
+				{showFeed && (
+					<>
+						<div className="flex-shrink-0 flex gap-2 px-3 py-2 border-b border-loophole-border-4 overflow-x-auto">
+							{EXPERTS.map(expert => {
+								const isEnabled = enabledExperts.some(e => e.id === expert.id);
+								const status = isEnabled ? (storeExperts.find(e => e.id === expert.id)?.status ?? 'idle') : 'skipped';
+								return (
+									<button
+										key={expert.id}
+										type="button"
+										title={`${expert.name} · ${expert.role}`}
+										onClick={() => { setPrompt(`@${expert.name} `); textareaRef.current?.focus(); }}
+										className={`relative flex-shrink-0 transition-opacity ${status === 'skipped' ? 'opacity-30' : status === 'idle' ? 'opacity-60 hover:opacity-100' : ''}`}
+									>
+										<img src={expert.avatar} alt={expert.name} width={26} height={26}
+											className="rounded-md border border-loophole-border-4" style={{ imageRendering: 'pixelated' }} />
+										<span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-loophole-bg-2 ${STATUS_DOT[status] ?? STATUS_DOT.idle}`} />
+									</button>
+								);
+							})}
+						</div>
+						<ActivityFeed
+							experts={storeExperts}
+							toolActivities={toolActivities}
+							goal={storeState.currentGoal}
+							enabledIds={enabledIds}
+							isRunning={isRunning}
+						/>
+					</>
 				)}
 
 				{/* ── Expert grid ── */}
-				<div className="flex-1 overflow-y-auto p-3">
+				<div className={`flex-1 overflow-y-auto p-3 ${showFeed ? 'hidden' : ''}`}>
 					<div className="grid grid-cols-2 gap-2">
 						{EXPERTS.map(expert => {
 							const state = storeExperts.find(e => e.id === expert.id);
