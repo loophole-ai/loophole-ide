@@ -196,7 +196,7 @@ const lastOutputOf = (e: ExpertState): string => {
 
 /** One bullet per non-empty line, without the markdown list markers. */
 const summaryLines = (text: string): string[] =>
-	text.split('\n').map(l => l.replace(/^\s*(?:[-*•]|\d+\.)\s+/, '').trim()).filter(Boolean);
+	text.split('\n').map(l => l.replace(/^\s*(?:[-*\u2022]|\d+\.)\s+/, '').trim()).filter(Boolean);
 
 /** The task an expert was given, taken from the message the pipeline sent it. */
 const taskOf = (e: ExpertState, planned?: string): string => {
@@ -204,7 +204,7 @@ const taskOf = (e: ExpertState, planned?: string): string => {
 	const first = e.messages.find(m => m.role === 'user')?.content ?? '';
 	const fromSara = first.match(/Your task from Sara:\s*(.+)/);
 	const line = (fromSara ? fromSara[1] : (first.split('\n')[0] || planned || '')).trim();
-	return line.length > 140 ? `${line.slice(0, 139)}…` : line;
+	return line.length > 140 ? `${line.slice(0, 139)}\u2026` : line;
 };
 
 /** `read Settings.tsx` -> `Settings.tsx`. */
@@ -318,7 +318,7 @@ const ExpertTurn = ({ expert, kind, task, tools, elapsed, isRunning, children }:
 	const pill =
 		kind === 'working' ? <>{<Loader2 size={11} className="animate-spin" />}{isSara ? 'Planning' : 'Working'}</>
 			: kind === 'waiting' ? <>Waiting for you</>
-				: kind === 'done' ? <><Check size={11} />{isSara ? 'Plan ready' : `Done${elapsed ? ` · ${elapsed}` : ''}`}</>
+				: kind === 'done' ? <><Check size={11} />{isSara ? 'Plan ready' : `Done${elapsed ? ` \u00b7 ${elapsed}` : ''}`}</>
 					: kind === 'failed' ? <>Failed</>
 						: <>{isRunning ? 'Waiting' : 'Not run'}</>;
 
@@ -448,7 +448,7 @@ const ActivityFeed = ({ experts, toolActivities, goal, enabledIds, isRunning }: 
 												<span className={`w-2 h-2 rounded-full flex-shrink-0 ${PLAN_DOT_CLS[kindOf(member)]}`} />
 												<FeedAvatar expert={member} size={18} />
 												<span className="min-w-0 break-words">
-													<b className="font-semibold text-loophole-fg-2">{member.name}</b> · {step.task}
+													<b className="font-semibold text-loophole-fg-2">{member.name}</b> {'\u00b7'} {step.task}
 												</span>
 											</li>
 										);
@@ -742,7 +742,7 @@ export const ExpertCanvas = () => {
 									<button
 										key={expert.id}
 										type="button"
-										title={`${expert.name} · ${expert.role}`}
+										title={`${expert.name} \u00b7 ${expert.role}`}
 										onClick={() => { setPrompt(`@${expert.name} `); textareaRef.current?.focus(); }}
 										className={`relative flex-shrink-0 transition-opacity ${status === 'skipped' ? 'opacity-30' : status === 'idle' ? 'opacity-60 hover:opacity-100' : ''}`}
 									>
@@ -870,4 +870,3 @@ export const ExpertCanvas = () => {
 		</div>
 	);
 };
-
