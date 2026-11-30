@@ -54,6 +54,7 @@ import { IExtensionManagementService } from '../../../../../../../platform/exten
 import { IMCPService } from '../../../../common/mcpService.js';
 import { ILoopholeCliService } from '../../../../common/loopholeCliService.js';
 import { IStorageService, StorageScope } from '../../../../../../../platform/storage/common/storage.js'
+import { IEncryptionService } from '../../../../../../../platform/encryption/common/encryptionService.js'
 import { ITokenUsageService } from '../../../../common/tokenUsageService.js'
 import { IDailyActivityService } from '../../../../common/dailyActivityService.js'
 import { OPT_OUT_KEY } from '../../../../common/storageKeys.js'
@@ -249,6 +250,7 @@ const getReactAccessor = (accessor: ServicesAccessor) => {
 		IMCPService: accessor.get(IMCPService),
 
 		IStorageService: accessor.get(IStorageService),
+		IEncryptionService: accessor.get(IEncryptionService),
 		ITokenUsageService: accessor.get(ITokenUsageService),
 		IFileDialogService: accessor.get(IFileDialogService),
 		IDailyActivityService: accessor.get(IDailyActivityService),

@@ -134,6 +134,19 @@ class ExpertCanvasStore {
 		this.notify();
 	}
 
+	/**
+	 * Restore a previously-saved expert run (from expertHistoryService).
+	 * Distinct from chat-thread restore and from CLI session replay: nothing
+	 * is replayed to any model, and no CLI session is touched. Pending
+	 * approvals are dropped; streaming flags must already be false.
+	 */
+	restore(state: CanvasState, toolActivities: ToolActivity[] = []) {
+		this.rejectAllApprovals();
+		this.state = { ...state, isRunning: false };
+		this.toolActivities = toolActivities;
+		this.notify();
+	}
+
 	setRunning(running: boolean) {
 		this.state = { ...this.state, isRunning: running };
 		this.notify();

@@ -18,6 +18,8 @@ import {
 import { VOID_TOGGLE_SETTINGS_ACTION_ID } from '../../../voidSettingsPane.js';
 import { EXPERTS, expertById, toolDisplayName } from './expertDefs.js';
 import { parsePlan, parseQaVerdict, runExpert, planPromptFor } from './expertRunner.js';
+import { beginNewEntry, flush, initExpertHistory } from '../../../expertHistoryService.js';
+import { ExpertHistoryList } from './ExpertHistoryList.js';
 
 /** How many times QA may send the work back to the engineer before the team stops. */
 const MAX_FIX_ROUNDS = 2;
@@ -489,6 +491,17 @@ export const ExpertCanvas = () => {
 		setToolActivities([...expertCanvasStore.getToolActivities()]);
 	}), []);
 
+	// Wire the encrypted, on-disk expert history (separate from chat + CLI).
+	useEffect(() => {
+		void initExpertHistory({
+			fileService: accessor.get('IFileService'),
+			workspaceContextService: accessor.get('IWorkspaceContextService'),
+			encryptionService: accessor.get('IEncryptionService'),
+			environmentService: accessor.get('IEnvironmentService'),
+		});
+		return () => { void flush(); };
+	}, [accessor]);
+
 	const { experts: storeExperts, isRunning } = storeState;
 
 	// Enabled experts, straight from settings. An expert turned off in Settings
@@ -530,6 +543,7 @@ export const ExpertCanvas = () => {
 	// ── Team pipeline, driven by Sara's plan ──
 	const runTeam = useCallback(async (goal: string) => {
 		cancelledRef.current = false;
+		beginNewEntry();
 		expertCanvasStore.reset(goal, enabledExperts.map(e => e.id));
 		openFresh();
 
@@ -642,6 +656,7 @@ export const ExpertCanvas = () => {
 		cancelledRef.current = false;
 		const expert = expertById(expertId);
 		if (!expert) return;
+		beginNewEntry();
 		expertCanvasStore.directMessage(expertId, message);
 		openFresh();
 		try {
@@ -762,6 +777,11 @@ export const ExpertCanvas = () => {
 						/>
 					</>
 				)}
+
+				{/* ── Saved expert history (encrypted, local folder, separate from chat + CLI) ── */}
+				<div className="px-3 pt-2">
+					<ExpertHistoryList />
+				</div>
 
 				{/* ── Expert grid ── */}
 				<div className={`flex-1 overflow-y-auto p-3 ${showFeed ? 'hidden' : ''}`}>

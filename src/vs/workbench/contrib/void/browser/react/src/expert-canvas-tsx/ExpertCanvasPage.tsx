@@ -15,6 +15,7 @@ import {
 } from './expertCanvasStore.js';
 import { EXPERTS } from './expertDefs.js';
 import { toolDisplayName } from './expertDefs.js';
+import { flush, initExpertHistory } from '../../../expertHistoryService.js';
 
 // ---- Status badge ----
 type StatusType = ExpertState['status'];
@@ -322,6 +323,17 @@ const EmptyState = () => (
 // ============================================================
 export const ExpertCanvasPage = () => {
 	const isDark = useIsDark();
+	const accessor = useAccessor();
+	// Same encrypted, on-disk expert history as the sidebar (separate from chat + CLI).
+	useEffect(() => {
+		void initExpertHistory({
+			fileService: accessor.get('IFileService'),
+			workspaceContextService: accessor.get('IWorkspaceContextService'),
+			encryptionService: accessor.get('IEncryptionService'),
+			environmentService: accessor.get('IEnvironmentService'),
+		});
+		return () => { void flush(); };
+	}, [accessor]);
 	const [state, setState] = useState(() => expertCanvasStore.getState());
 	const [toolActivities, setToolActivities] = useState(() => expertCanvasStore.getToolActivities());
 	const [activeExpertId, setActiveExpertId] = useState<string | null>(null);
