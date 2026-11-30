@@ -89,9 +89,9 @@ function computeRoot(): URI | null {
 	const folders = services.workspaceContextService.getWorkspace().folders;
 	if (folders.length > 0) return URI.joinPath(folders[0].uri, FOLDER_NAME, HISTORY_SUBFOLDER);
 	// No workspace: keep history out of the project, in app storage.
+	// `workspaceStorageHome` / `appSharedDataHome` are on `IEnvironmentService`.
 	const base = services.environmentService?.workspaceStorageHome
-		?? services.environmentService?.appSettingsHome
-		?? services.environmentService?.userHome;
+		?? services.environmentService?.appSharedDataHome;
 	if (base) return URI.joinPath(base, FOLDER_NAME, HISTORY_SUBFOLDER);
 	return null;
 }
