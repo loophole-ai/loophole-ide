@@ -2,6 +2,12 @@
 
 This changelog starts at **v2.2.11**. Earlier Loophole IDE releases were not consistently recorded in this file.
 
+## 2.2.15
+
+### Added
+- Expert Canvas: durable **expert history**. Every expert run is saved **locally, encrypted**, in `.loophole/experts-history/`, **separate from chat history and Loophole CLI sessions**, and can be restored or deleted.
+- New `ExpertHistoryList` in the canvas, matching the chat history UI (recent runs, Today/Yesterday, `Show N more...`, two-step delete, click to restore).
+
 ## 2.2.14
 
 ### Changed
