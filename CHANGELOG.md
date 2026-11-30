@@ -2,6 +2,12 @@
 
 This changelog starts at **v2.2.11**. Earlier Loophole IDE releases were not consistently recorded in this file.
 
+## 2.2.14
+
+### Changed
+- The Welcome page no longer opens at startup. `workbench.startupEditor` now defaults to `none`.
+- "Welcome" and "Open Walkthrough..." are removed from the Help menu and the Command Palette.
+
 ## Unreleased
 
 ### Expert Canvas
