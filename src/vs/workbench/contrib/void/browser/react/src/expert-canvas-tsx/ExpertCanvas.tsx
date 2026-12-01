@@ -18,7 +18,7 @@ import {
 import { VOID_TOGGLE_SETTINGS_ACTION_ID } from '../../../voidSettingsPane.js';
 import { EXPERTS, expertById, toolDisplayName } from './expertDefs.js';
 import { parsePlan, parseQaVerdict, runExpert, planPromptFor } from './expertRunner.js';
-import { beginNewEntry, flush, initExpertHistory } from '../../../expertHistoryService.js';
+import { beginNewEntry, flush, initExpertHistory } from './expertHistoryService.js';
 import { ExpertHistoryList } from './ExpertHistoryList.js';
 
 /** How many times QA may send the work back to the engineer before the team stops. */
@@ -778,11 +778,6 @@ export const ExpertCanvas = () => {
 					</>
 				)}
 
-				{/* ── Saved expert history (encrypted, local folder, separate from chat + CLI) ── */}
-				<div className="px-3 pt-2">
-					<ExpertHistoryList />
-				</div>
-
 				{/* ── Expert grid ── */}
 				<div className={`flex-1 overflow-y-auto p-3 ${showFeed ? 'hidden' : ''}`}>
 					<div className="grid grid-cols-2 gap-2">
@@ -825,6 +820,10 @@ export const ExpertCanvas = () => {
 							<div><span className="text-loophole-fg-2">@mention</span> an expert directly</div>
 						</div>
 					)}
+
+					{/* Saved runs, like "Previous Threads" in the chat sidebar. Encrypted, local, separate from chat + CLI.
+					    Lives in the landing view, so it is hidden together with the grid once a run is on screen. */}
+					<ExpertHistoryList />
 				</div>
 
 				{/* ── Input Box ── */}

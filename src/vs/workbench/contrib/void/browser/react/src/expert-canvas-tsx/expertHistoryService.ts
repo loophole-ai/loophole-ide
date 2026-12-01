@@ -25,17 +25,32 @@
  * canvas store is framework-free, so call `init()` once from a component that
  * has a `ServicesAccessor`, then `saveCurrent()` / `list()` / `load()` /
  * `delete()`.
+ *
+ * WHY THIS FILE LIVES IN react/src/expert-canvas-tsx/ AND NOT IN browser/:
+ * the React build bundles everything inside react/ and leaves everything outside
+ * it external. A copy of this file in browser/ would import its own, second
+ * `expertCanvasStore` (a different module instance from the one the canvas and
+ * the runner mutate), so it would watch a store that never changes: nothing was
+ * ever saved and a restored run went into a store nobody rendered. Keep it next
+ * to the store. Workbench services are only used as types and arrive via init().
  */
 
-import { URI } from '../../../../base/common/uri.js';
-import { VSBuffer } from '../../../../base/common/buffer.js';
-import { IFileService } from '../../../../platform/files/common/files.js';
-import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
-import { IEncryptionService } from '../../../../platform/encryption/common/encryptionService.js';
-import { IEnvironmentService } from '../../../../platform/environment/common/environment.js';
-import { expertCanvasStore } from './react/src/expert-canvas-tsx/expertCanvasStore.js';
-import { ExpertState } from './react/src/expert-canvas-tsx/expertCanvasRunState.js';
-import { ToolActivity } from './react/src/expert-canvas-tsx/expertCanvasStore.js';
+import { URI } from '../../../../../../../base/common/uri.js';
+import { VSBuffer } from '../../../../../../../base/common/buffer.js';
+import type { IFileService } from '../../../../../../../platform/files/common/files.js';
+import type { IWorkspaceContextService } from '../../../../../../../platform/workspace/common/workspace.js';
+import type { IEncryptionService } from '../../../../../../../platform/encryption/common/encryptionService.js';
+import type { IEnvironmentService } from '../../../../../../../platform/environment/common/environment.js';
+import { expertCanvasStore } from './expertCanvasStore.js';
+import type { ToolActivity } from './expertCanvasStore.js';
+import { ExpertState, resetExperts } from './expertCanvasRunState.js';
+
+/**
+ * What is kept of one expert. Only the transcript and outcome: the avatar, prompt and
+ * access come from the live expert definitions on restore. Saving them would pin old
+ * avatar URLs (which change between builds) and stale prompts into every history file.
+ */
+export type SavedExpert = Pick<ExpertState, 'id' | 'status' | 'skipReason' | 'messages'>;
 
 /** One saved expert run. `id` is filesystem-safe; `lastModified` ms epoch. */
 export interface ExpertHistoryEntry {
@@ -44,7 +59,7 @@ export interface ExpertHistoryEntry {
 	createdAt: number;
 	lastModified: number;
 	goal: string;
-	experts: ExpertState[];
+	experts: SavedExpert[];
 	toolActivities: ToolActivity[];
 }
 
@@ -75,6 +90,11 @@ let unsubscribeStore: (() => void) | null = null;
 const SAVE_DEBOUNCE_MS = 800;
 
 let encryptionAvailable: boolean | null = null;
+
+// Set while a saved run is being put back on the canvas. Restoring notifies the store like
+// any change, and saving that would rewrite the entry with a new timestamp, so opening an
+// old run would move it to the top of the list.
+let restoring = false;
 
 // Resolves once initExpertHistory has wired services and the folder exists.
 // Callers that can run before init (e.g. a child component's mount effect,
@@ -124,13 +144,44 @@ async function ensureDir(): Promise<URI | null> {
 	return historyDirUri;
 }
 
-/** Strip transient streaming flags so a restored run never shows a stuck spinner. */
-function normalizeExperts(experts: ExpertState[]): ExpertState[] {
-	return experts.map(e => ({
-		...e,
-		messages: (e.messages ?? []).map(m => ({ ...m, isStreaming: false })),
-		// Drop any still-open approval; nothing is resumable after a restore.
-	}));
+/** The part of each expert worth keeping, with transient streaming flags cleared. */
+function slimExperts(experts: SavedExpert[]): SavedExpert[] {
+	return experts
+		.filter(e => e.messages.length > 0 || e.status !== 'idle')
+		.map(e => ({
+			id: e.id,
+			status: e.status,
+			...(e.skipReason ? { skipReason: e.skipReason } : {}),
+			messages: (e.messages ?? []).map(m => ({ role: m.role, content: m.content, isStreaming: false })),
+		}));
+}
+
+/**
+ * Saved experts back onto the live roster. Anything still `working` when the run was saved
+ * can never finish now (the window closed or the run was stopped), so it is shown as failed
+ * rather than as a spinner that never ends.
+ */
+function toCanvasExperts(saved: SavedExpert[]): ExpertState[] {
+	const byId = new Map(saved.map(e => [e.id, e]));
+	return resetExperts().map((fresh): ExpertState => {
+		const s = byId.get(fresh.id);
+		if (!s) return fresh;
+		return {
+			...fresh,
+			status: s.status === 'working' ? 'failed' : s.status,
+			skipReason: s.skipReason,
+			messages: (s.messages ?? []).map(m => ({ role: m.role, content: m.content, isStreaming: false })),
+		};
+	});
+}
+
+/** An approval or tool that was open when the run was saved cannot be answered any more. */
+function settleTools(tools: ToolActivity[]): ToolActivity[] {
+	return tools.map(t =>
+		t.status === 'pending' || t.status === 'running' || t.status === 'awaiting-approval'
+			? { ...t, status: 'error' as const, result: 'Interrupted before it finished.', params: undefined }
+			: { ...t, params: undefined }
+	);
 }
 
 async function writeEntry(entry: ExpertHistoryEntry): Promise<void> {
@@ -155,7 +206,7 @@ async function readEntry(fileUri: URI): Promise<ExpertHistoryEntry | null> {
 		// Tolerate both `{version, entry}` envelopes and a bare entry.
 		const entry = (parsed.entry ?? parsed) as ExpertHistoryEntry;
 		if (!entry || typeof entry.id !== 'string') return null;
-		entry.experts = normalizeExperts(entry.experts ?? []);
+		entry.experts = slimExperts(entry.experts ?? []);
 		entry.toolActivities = entry.toolActivities ?? [];
 		return entry;
 	} catch {
@@ -174,7 +225,7 @@ export async function initExpertHistory(svcs: ExpertHistoryServices): Promise<vo
 	catch { encryptionAvailable = false; }
 	// Persist every change to the in-memory canvas store, regardless of which
 	// surface (sidebar / editor page) is mounted.
-	if (!unsubscribeStore) unsubscribeStore = expertCanvasStore.subscribe(() => { saveCurrent(); });
+	if (!unsubscribeStore) unsubscribeStore = expertCanvasStore.subscribe(() => { if (!restoring) saveCurrent(); });
 	try { await ensureDir(); }
 	finally {
 		// Always release waiters, even if folder setup threw, so the list never hangs.
@@ -227,7 +278,7 @@ export async function flush(): Promise<void> {
 		createdAt: createdAtCache.get(currentId) ?? timestamp,
 		lastModified: timestamp,
 		goal: state.currentGoal ?? '',
-		experts: normalizeExperts(state.experts),
+		experts: slimExperts(state.experts),
 		toolActivities: toolActivities.map(t => ({ ...t, params: undefined })), // don't retain file contents
 	};
 	createdAtCache.set(currentId, entry.createdAt);
@@ -260,16 +311,23 @@ export async function listExpertHistory(): Promise<ExpertHistoryEntry[]> {
 
 /** Load a saved run and restore it into the canvas store. Not a CLI session. */
 export async function restoreExpertHistory(id: string): Promise<boolean> {
+	// Loading a run replaces the canvas, which would pull it out from under a run in progress.
+	if (expertCanvasStore.getState().isRunning) return false;
 	const entries = await listExpertHistory();
 	const entry = entries.find(e => e.id === id);
 	if (!entry) return false;
 	currentId = entry.id;
 	createdAtCache.set(entry.id, entry.createdAt);
-	expertCanvasStore.restore({
-		currentGoal: entry.goal,
-		isRunning: false,
-		experts: normalizeExperts(entry.experts),
-	}, entry.toolActivities);
+	restoring = true;
+	try {
+		expertCanvasStore.restore({
+			currentGoal: entry.goal,
+			isRunning: false,
+			experts: toCanvasExperts(entry.experts),
+		}, settleTools(entry.toolActivities));
+	} finally {
+		restoring = false;
+	}
 	return true;
 }
 

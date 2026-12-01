@@ -23,7 +23,7 @@ import {
 	onExpertHistoryChanged,
 	restoreExpertHistory,
 	type ExpertHistoryEntry,
-} from '../../../expertHistoryService.js';
+} from './expertHistoryService.js';
 
 const numInitialThreads = 3;
 
@@ -67,7 +67,8 @@ export const ExpertHistoryList = ({ className = '' }: { className?: string }) =>
 		return <></>;
 	}
 
-	return (
+	return (<>
+		<div className='pt-6 mb-2 text-loophole-fg-3 text-root select-none pointer-events-none'>Previous Runs</div>
 		<div className={`flex flex-col mb-2 gap-2 w-full text-nowrap text-loophole-fg-3 select-none relative ${className}`}>
 			{displayThreads.map((entry, i) => (
 				<PastExpertElement
@@ -97,7 +98,7 @@ export const ExpertHistoryList = ({ className = '' }: { className?: string }) =>
 				</div>
 			)}
 		</div>
-	);
+	</>);
 };
 
 const PastExpertElement = ({ entry, idx, hoveredIdx, setHoveredIdx, onChanged }: {

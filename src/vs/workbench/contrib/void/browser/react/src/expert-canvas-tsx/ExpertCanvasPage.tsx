@@ -15,7 +15,7 @@ import {
 } from './expertCanvasStore.js';
 import { EXPERTS } from './expertDefs.js';
 import { toolDisplayName } from './expertDefs.js';
-import { flush, initExpertHistory } from '../../../expertHistoryService.js';
+import { flush, initExpertHistory } from './expertHistoryService.js';
 
 // ---- Status badge ----
 type StatusType = ExpertState['status'];
