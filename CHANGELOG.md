@@ -2,6 +2,15 @@
 
 This changelog starts at **v2.2.11**. Earlier Loophole IDE releases were not consistently recorded in this file.
 
+## 2.2.16
+
+### Fixed
+- Expert Canvas: saved **expert history** now shows up. The history list used to load before the history service was ready, so it came up empty after a restart until something else changed.
+- Expert Canvas: a finished run now appears in the history list as soon as it is saved. Before, the list read the folder before the (debounced) save had landed, so new runs stayed hidden.
+
+### Changed
+- The history list now refreshes when a run is saved or deleted, instead of on every canvas update, which also avoids re-reading the folder on each streamed token.
+
 ## 2.2.15
 
 ### Added

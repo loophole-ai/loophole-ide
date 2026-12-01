@@ -17,10 +17,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import { IconShell1 } from '../markdown/ApplyBlockHoverButtons.js';
-import { expertCanvasStore } from './expertCanvasStore.js';
 import {
 	deleteExpertHistory,
 	listExpertHistory,
+	onExpertHistoryChanged,
 	restoreExpertHistory,
 	type ExpertHistoryEntry,
 } from '../../../expertHistoryService.js';
@@ -52,9 +52,12 @@ export const ExpertHistoryList = ({ className = '' }: { className?: string }) =>
 		void listExpertHistory().then(setEntries);
 	}, []);
 
+	// listExpertHistory() waits for init, so this is safe even though this child
+	// mounts before ExpertCanvas's init effect runs.
 	useEffect(() => { refresh(); }, [refresh]);
-	// Re-read when the canvas changes (a save may have landed) and after edits.
-	useEffect(() => expertCanvasStore.subscribe(refresh), [refresh]);
+	// Re-read when a save/delete actually lands on disk (saves are debounced, so
+	// listening to the canvas store would read before the file exists).
+	useEffect(() => onExpertHistoryChanged(refresh), [refresh]);
 
 	const sorted = [...entries].sort((a, b) => b.lastModified - a.lastModified);
 	const hasMoreThreads = sorted.length > numInitialThreads;

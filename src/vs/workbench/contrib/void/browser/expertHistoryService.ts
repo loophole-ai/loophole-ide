@@ -76,6 +76,21 @@ const SAVE_DEBOUNCE_MS = 800;
 
 let encryptionAvailable: boolean | null = null;
 
+// Resolves once initExpertHistory has wired services and the folder exists.
+// Callers that can run before init (e.g. a child component's mount effect,
+// which React runs BEFORE the parent's) await this instead of seeing [].
+let resolveReady: () => void = () => { };
+const ready = new Promise<void>(res => { resolveReady = res; });
+
+const changeListeners = new Set<() => void>();
+const notifyChanged = () => { changeListeners.forEach(fn => { try { fn(); } catch { /* listener error */ } }); };
+
+/** Fires after a history entry is written or deleted on disk. Returns unsubscribe. */
+export function onExpertHistoryChanged(fn: () => void): () => void {
+	changeListeners.add(fn);
+	return () => { changeListeners.delete(fn); };
+}
+
 const createdAtCache = new Map<string, number>();
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -127,6 +142,7 @@ async function writeEntry(entry: ExpertHistoryEntry): Promise<void> {
 	const encrypted = await services.encryptionService.encrypt(json);
 	const fileUri = URI.joinPath(dir, `${sanitize(entry.id)}${FILE_SUFFIX}`);
 	await services.fileService.writeFile(fileUri, VSBuffer.fromString(encrypted));
+	notifyChanged();
 }
 
 async function readEntry(fileUri: URI): Promise<ExpertHistoryEntry | null> {
@@ -159,7 +175,12 @@ export async function initExpertHistory(svcs: ExpertHistoryServices): Promise<vo
 	// Persist every change to the in-memory canvas store, regardless of which
 	// surface (sidebar / editor page) is mounted.
 	if (!unsubscribeStore) unsubscribeStore = expertCanvasStore.subscribe(() => { saveCurrent(); });
-	await ensureDir();
+	try { await ensureDir(); }
+	finally {
+		// Always release waiters, even if folder setup threw, so the list never hangs.
+		resolveReady();
+		notifyChanged();
+	}
 }
 
 /** Whether the OS provided a real secure keystore for encryption. */
@@ -221,6 +242,7 @@ export function currentEntryId(): string | null { return currentId; }
 
 /** List saved expert runs, newest first. */
 export async function listExpertHistory(): Promise<ExpertHistoryEntry[]> {
+	await ready;
 	if (!services) return [];
 	const dir = await ensureDir();
 	if (!dir) return [];
@@ -259,4 +281,5 @@ export async function deleteExpertHistory(id: string): Promise<void> {
 	try { await services.fileService.del(URI.joinPath(dir, `${sanitize(id)}${FILE_SUFFIX}`)); }
 	catch { /* already gone */ }
 	if (currentId === id) currentId = null;
+	notifyChanged();
 }
