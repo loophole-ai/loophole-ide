@@ -2,6 +2,14 @@
 
 This changelog starts at **v2.2.11**. Earlier Loophole IDE releases were not consistently recorded in this file.
 
+## 2.2.17
+
+### Changed
+- Experts are now shorter and more direct. They do only what the task asks, skip long explanations, and stop running extra commands.
+- Experts use the file tools instead of shell commands, and run checks once instead of repeating them.
+- Each expert has a short crew identity in its prompt. Names are unchanged.
+- Karl runs lint, typecheck or build once when he's done. Jake runs the project's existing tests and doesn't write new ones. Max writes only the docs the task asks for.
+
 ## 2.2.16
 
 ### Fixed
