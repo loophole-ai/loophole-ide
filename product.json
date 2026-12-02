@@ -1,4 +1,4 @@
-﻿{
+{
 	"version": "1.121.0",
 	"commit": "release",
 	"updateUrl": "https://raw.githubusercontent.com/loophole-ai/versions/refs/heads/main",
@@ -55,7 +55,7 @@
 	},
 	"builtInExtensions": [],
 	"linkProtectionTrustedDomains": [
-		"https://www.loopholeeditor.in",
+		"https://loophole-ai.com",
 		"https://github.com/loophole-ai/loophole-ide",
 		"https://ollama.com"
 	],
@@ -65,14 +65,14 @@
 		"chatExtensionId": "void.void",
 		"chatExtensionOutputId": "",
 		"chatExtensionOutputExtensionStateCommand": "",
-		"documentationUrl": "https://www.loopholeeditor.in",
-		"skusDocumentationUrl": "https://www.loopholeeditor.in",
-		"publicCodeMatchesUrl": "https://www.loopholeeditor.in",
-		"managePlanUrl": "https://www.loopholeeditor.in",
-		"upgradePlanUrl": "https://www.loopholeeditor.in",
-		"signUpUrl": "https://www.loopholeeditor.in",
-		"termsStatementUrl": "https://www.loopholeeditor.in",
-		"privacyStatementUrl": "https://www.loopholeeditor.in",
+		"documentationUrl": "https://loophole-ai.com",
+		"skusDocumentationUrl": "https://loophole-ai.com",
+		"publicCodeMatchesUrl": "https://loophole-ai.com",
+		"managePlanUrl": "https://loophole-ai.com",
+		"upgradePlanUrl": "https://loophole-ai.com",
+		"signUpUrl": "https://loophole-ai.com",
+		"termsStatementUrl": "https://loophole-ai.com",
+		"privacyStatementUrl": "https://loophole-ai.com",
 		"provider": {
 			"default": {
 				"id": "void",
@@ -94,10 +94,10 @@
 		"providerExtensionId": "void.void",
 		"providerUriSetting": "",
 		"providerScopes": [],
-		"entitlementUrl": "https://www.loopholeeditor.in",
-		"entitlementSignupLimitedUrl": "https://www.loopholeeditor.in",
-		"tokenEntitlementUrl": "https://www.loopholeeditor.in",
-		"mcpRegistryDataUrl": "https://www.loopholeeditor.in",
+		"entitlementUrl": "https://loophole-ai.com",
+		"entitlementSignupLimitedUrl": "https://loophole-ai.com",
+		"tokenEntitlementUrl": "https://loophole-ai.com",
+		"mcpRegistryDataUrl": "https://loophole-ai.com",
 		"chatQuotaExceededContext": "",
 		"completionsQuotaExceededContext": "",
 		"walkthroughCommand": "",
