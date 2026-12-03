@@ -2,6 +2,17 @@
 
 This changelog starts at **v2.2.11**. Earlier Loophole IDE releases were not consistently recorded in this file.
 
+## 2.2.18
+
+### Changed
+- Expert prompts are rewritten to be shorter and simpler. Each expert sticks to its task, uses as few tool calls as it needs, and gives a short final report.
+- Experts read code with the file tools and use the shell only to build, test or run. Karl runs the build or typecheck once, and Jake runs the existing build and tests once each.
+- Sara plans for every expert the goal needs, and each task says what to do and where.
+
+### Fixed
+- Sara no longer runs shell commands. She only writes the plan, and every tool request from her is refused.
+- Experts are told the workspace directory, so questions like "what directory are you in" need no commands.
+
 ## 2.2.17
 
 ### Changed
