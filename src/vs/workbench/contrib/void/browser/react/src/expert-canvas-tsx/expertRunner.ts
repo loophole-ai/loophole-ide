@@ -33,7 +33,7 @@ import { composeExpertPrompt, readExpertCustomization } from './expertCustomizat
 const REQUEST_POLL_TIMEOUT_MS = 30 * 60 * 1000;
 
 export interface RunExpertArgs {
-	accessor: { get: (service: 'ILLMMessageService' | 'ILoopholeCliService' | 'IConfigurationService') => any };
+	accessor: { get: (service: 'ILLMMessageService' | 'ILoopholeCliService' | 'IConfigurationService' | 'IWorkspaceContextService') => any };
 	expert: ExpertDef;
 	/** The user turn for this expert. */
 	userMessage: string;
@@ -70,6 +70,7 @@ const truncateForDisplay = (s: string, max = 400): string =>
 	s.length > max ? `${s.slice(0, max)}...` : s;
 
 const accessSummary = (expert: ExpertDef): string => {
+	if (expert.noTools) return 'YOUR ACCESS: none. You have no tools; every tool request is refused.';
 	const can = ['read and search files'];
 	if (expert.access.write) can.push('create, edit and delete files');
 	if (expert.access.run) can.push('run commands');
@@ -102,7 +103,11 @@ export const runExpert = async (args: RunExpertArgs): Promise<string> => {
 	// The user's own prompt, rules and skills (Settings > Experts) go on top of
 	// the role prompt. The access summary always comes last, so a custom or
 	// replaced prompt can never hide what this role is allowed to do.
-	const systemMessage = `${composeExpertPrompt(expert, readExpertCustomization(config, expert.id))}\n\n${accessSummary(expert)}`;
+	// The workspace root is stated up front so a question like "which directory
+	// are you in" needs no commands.
+	const workspaceDir = (accessor.get('IWorkspaceContextService') as { getWorkspace: () => { folders: { uri: { fsPath: string } }[] } })
+		.getWorkspace().folders[0]?.uri.fsPath;
+	const systemMessage = `${composeExpertPrompt(expert, readExpertCustomization(config, expert.id))}\n\n${accessSummary(expert)}${workspaceDir ? `\n\nWORKING DIRECTORY: ${workspaceDir}` : ''}`;
 
 	// The CLI lists tools as one ordered snapshot per update; remember what has
 	// already been shown so each call is added once and then updated in place.
@@ -128,7 +133,11 @@ export const runExpert = async (args: RunExpertArgs): Promise<string> => {
 			const title = describePermission(permission);
 			const activityId = `${expert.id}-perm-${permission.id}`;
 
-			// 1. Role limits.
+			// 1. Role limits. A no-tools role (Sara) is refused everything.
+			if (expert.noTools) {
+				await reply('reject', `${expert.name} only writes the plan and has no tools. Write the plan now.`);
+				return;
+			}
 			if ((kind === 'write' && !expert.access.write) || (kind === 'run' && !expert.access.run)) {
 				store.beginToolActivity(expert.id, permission.action, title, `perm-${permission.id}`, 'rejected', undefined);
 				store.setToolActivityStatus(activityId, 'rejected', 'Not permitted for this role.');
