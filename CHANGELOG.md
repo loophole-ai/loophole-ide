@@ -2,6 +2,16 @@
 
 This changelog starts at **v2.2.11**. Earlier Loophole IDE releases were not consistently recorded in this file.
 
+## 2.2.19
+
+### Changed
+- Jake, the QA engineer, now checks only what the earlier reports say changed. He no longer explores the codebase.
+- Jake runs at most 4 commands, runs each once, and finds the build and test commands with a single read of `package.json`.
+- Jake runs nothing when the change is only docs or text, or when there is no build or test command. If Karl's build already passed and there are no tests, he doesn't rebuild.
+
+### Fixed
+- Jake no longer runs dozens of shell commands. He stops at the first failure, reports the error with file and line, and gives his verdict instead of re-checking.
+
 ## 2.2.18
 
 ### Changed
