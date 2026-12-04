@@ -2,6 +2,22 @@
 
 This changelog starts at **v2.2.11**. Earlier Loophole IDE releases were not consistently recorded in this file.
 
+## 2.2.20
+
+### Added
+- Experts can now ask you questions. When an expert uses the question tool, a card shows up in the Experts sidebar and in the Expert Canvas tab. You can pick an answer, type your own, or skip.
+- The expert shows **Waiting for you** while a question is open, and carries on as soon as you answer.
+
+### Fixed
+- Experts no longer hang forever when they ask a question. The question was never shown, so nothing could answer it.
+- Stop, or a failed turn, now dismisses any open question, so the expert is never left waiting on an answer.
+- Questions from subagents are answered in their own session.
+- Delete requests are now treated like edits. Read-only experts are refused, and the others ask you first unless auto-approve is on or delete is set to always allow. Before, deletes were approved without asking.
+
+### Changed
+- The question card is now shared by the chat sidebar and the Experts sidebar, so both look and work the same way.
+- Sara still can't ask questions. She has no tools, so a question from her is dismissed.
+
 ## 2.2.19
 
 ### Changed
