@@ -54,6 +54,7 @@ export default defineConfig({
 		'./src2/void-token-usage-tsx/index.tsx',
 		'./src2/empty-editor-home-tsx/index.tsx',
 		'./src2/expert-canvas-tsx/index.tsx',
+		'./src2/agent-manager-tsx/index.tsx',
 	],
 	outDir: './out',
 	format: ['esm'],

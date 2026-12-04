@@ -16,7 +16,7 @@ import { WebSocket } from 'ws';
 import type { IServerChannel } from '../../../../base/parts/ipc/common/ipc.js';
 import { Emitter, type Event } from '../../../../base/common/event.js';
 import type { LoopholeCliConfig, LoopholeCliConfigUpdateParams, LoopholeCliConnectKeyParams, LoopholeCliConnectParams, LoopholeCliFimParams, LoopholeCliStatus, LoopholeCliVoiceWsEvent } from '../common/loopholeCliTypes.js';
-import type { LoopholeCliCommandInfo, LoopholeCliPermissionDecision, LoopholeCliPermissionRequest, LoopholeCliSessionInfo, LoopholeCliSessionMessage, LoopholeCliSkillInfo, LoopholeCliUpdateInfo, LoopholeCliUpdateResult, LoopholeCliVoiceModel, LoopholeCliVoiceTransport, LoopholeCliRevert, LoopholeCliFormRequest } from '../common/loopholeCliTypes.js';
+import type { LoopholeCliCommandInfo, LoopholeCliPermissionDecision, LoopholeCliPermissionRequest, LoopholeCliSessionInfo, LoopholeCliSessionMessage, LoopholeCliSkillInfo, LoopholeCliUpdateInfo, LoopholeCliUpdateResult, LoopholeCliVoiceModel, LoopholeCliVoiceTransport, LoopholeCliRevert, LoopholeCliFormRequest, LoopholeCliLocationInfo, LoopholeCliWorktreeInfo, LoopholeCliWorktreeCreateParams, LoopholeCliWorktreeRemoveParams } from '../common/loopholeCliTypes.js';
 
 // Direct Inception FIM endpoint (the CLI has no FIM endpoint).
 const INCEPTION_FIM_URL = 'https://api.inceptionlabs.ai/v1/fim/completions';
@@ -236,6 +236,10 @@ export class LoopholeCliChannel implements IServerChannel {
 		if (command === 'sessionMessages') return this._callSessionMessages(params);
 		if (command === 'sessionContext') return this._callSessionContext(params);
 		if (command === 'sessionCreate') return this._callSessionCreate(params);
+		if (command === 'locationInfo') return this._callLocationInfo(params);
+		if (command === 'worktreeList') return this._callWorktreeList(params);
+		if (command === 'worktreeCreate') return this._callWorktreeCreate(params);
+		if (command === 'worktreeRemove') return this._callWorktreeRemove(params);
 		if (command === 'sessionDelete') return this._callSessionDelete(params);
 		if (command === 'sessionFork') return this._callSessionFork(params);
 		if (command === 'sessionRename') return this._callSessionRename(params);
@@ -936,6 +940,24 @@ export class LoopholeCliChannel implements IServerChannel {
 
 	private _callSessionCreate(params?: Record<string, unknown>): Promise<LoopholeCliSessionInfo> {
 		return this.cliApi('POST', '/api/session', params ?? {});
+	}
+
+	// Project and worktree management (parallel agents). The server owns the git work, the
+	// setup script and the saved worktree inventory; these are thin pass-throughs.
+	private _callLocationInfo(params: { directory: string }): Promise<LoopholeCliLocationInfo> {
+		return this._callWhenReady(() => this.cliApi('GET', `/api/location?location%5Bdirectory%5D=${encodeURIComponent(params.directory)}`));
+	}
+
+	private _callWorktreeList(params: { projectID: string }): Promise<LoopholeCliWorktreeInfo[]> {
+		return this.cliApi('GET', `/api/worktree?projectID=${encodeURIComponent(params.projectID)}`);
+	}
+
+	private _callWorktreeCreate(params: LoopholeCliWorktreeCreateParams): Promise<LoopholeCliWorktreeInfo> {
+		return this.cliApi('POST', '/api/worktree', params);
+	}
+
+	private async _callWorktreeRemove(params: LoopholeCliWorktreeRemoveParams): Promise<void> {
+		await this.cliApi('DELETE', '/api/worktree', params);
 	}
 
 	private _callSessionDelete(params: { sessionID: string }): Promise<void> {

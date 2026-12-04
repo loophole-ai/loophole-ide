@@ -12,7 +12,7 @@ import { Schemas } from '../../../../base/common/network.js';
 import { Emitter, type Event } from '../../../../base/common/event.js';
 import type { IChannel } from '../../../../base/parts/ipc/common/ipc.js';
 import type { LoopholeCliConfig, LoopholeCliConfigUpdateParams, LoopholeCliConnectKeyParams, LoopholeCliConnectParams, LoopholeCliFimEvent, LoopholeCliFimParams, LoopholeCliIntegrationInfo, LoopholeCliModelInfo, LoopholeCliProviderInfo, LoopholeCliStatus, LoopholeCliVoiceWsEvent } from './loopholeCliTypes.js';
-import type { LoopholeCliCommandInfo, LoopholeCliFormRequest, LoopholeCliPermissionDecision, LoopholeCliPermissionRequest, LoopholeCliRevert, LoopholeCliSessionInfo, LoopholeCliSessionMessage, LoopholeCliSkillInfo, LoopholeCliUpdateInfo, LoopholeCliUpdateResult, LoopholeCliVoiceModel, LoopholeCliVoiceTransport } from './loopholeCliTypes.js';
+import type { LoopholeCliCommandInfo, LoopholeCliFormRequest, LoopholeCliPermissionDecision, LoopholeCliPermissionRequest, LoopholeCliRevert, LoopholeCliSessionInfo, LoopholeCliSessionMessage, LoopholeCliSkillInfo, LoopholeCliUpdateInfo, LoopholeCliUpdateResult, LoopholeCliVoiceModel, LoopholeCliVoiceTransport, LoopholeCliLocationInfo, LoopholeCliWorktreeInfo, LoopholeCliWorktreeCreateParams, LoopholeCliWorktreeRemoveParams } from './loopholeCliTypes.js';
 
 /** Loophole CLI (opencode) backend connection. See LOOPHOLECLI.md. */
 export const ILoopholeCliService = createDecorator<ILoopholeCliService>('loopholeCliService');
@@ -60,6 +60,14 @@ export interface ILoopholeCliService {
 	sessionMessages: (sessionID: string, opts?: { limit?: number; order?: 'asc' | 'desc' }) => Promise<LoopholeCliSessionMessage[]>;
 	/** `GET /api/session/:id/context` — active context window for history import (no pagination). */
 	sessionContext: (sessionID: string) => Promise<LoopholeCliSessionMessage[]>;
+	/** `GET /api/location` — resolves a directory to its project (id and canonical root). */
+	locationInfo: (directory: string) => Promise<LoopholeCliLocationInfo>;
+	/** `GET /api/worktree` — saved worktrees of a project. */
+	worktreeList: (projectID: string) => Promise<LoopholeCliWorktreeInfo[]>;
+	/** `POST /api/worktree` — create a worktree (runs the project's setup script). */
+	worktreeCreate: (params: LoopholeCliWorktreeCreateParams) => Promise<LoopholeCliWorktreeInfo>;
+	/** `DELETE /api/worktree`. */
+	worktreeRemove: (params: LoopholeCliWorktreeRemoveParams) => Promise<void>;
 	/** `POST /api/session` — create a session. */
 	createSession: (payload?: Record<string, unknown>) => Promise<LoopholeCliSessionInfo>;
 	/** `DELETE /api/session/:id`. */
@@ -292,6 +300,22 @@ export class LoopholeCliService extends Disposable implements ILoopholeCliServic
 
 	async sessionContext(sessionID: string): Promise<LoopholeCliSessionMessage[]> {
 		return this.channel.call('sessionContext', { sessionID });
+	}
+
+	async locationInfo(directory: string): Promise<LoopholeCliLocationInfo> {
+		return this.channel.call('locationInfo', { directory });
+	}
+
+	async worktreeList(projectID: string): Promise<LoopholeCliWorktreeInfo[]> {
+		return this.channel.call('worktreeList', { projectID });
+	}
+
+	async worktreeCreate(params: LoopholeCliWorktreeCreateParams): Promise<LoopholeCliWorktreeInfo> {
+		return this.channel.call('worktreeCreate', params);
+	}
+
+	async worktreeRemove(params: LoopholeCliWorktreeRemoveParams): Promise<void> {
+		await this.channel.call('worktreeRemove', params);
 	}
 
 	async createSession(payload?: Record<string, unknown>): Promise<LoopholeCliSessionInfo> {

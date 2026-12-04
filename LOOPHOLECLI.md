@@ -43,8 +43,16 @@ IPC channel name: `void-channel-loopholeCli`.
 `connectKey`, `credentialRemove`, `configUpdate`, `sessions`, `sessionGet`,
 `sessionMessages`, `sessionContext`, `sessionCreate`, `sessionDelete`, `sessionFork`,
 `sessionRename`, `commands`, `skills`, `runCommand`, `activateSkill`, `revertStage`,
-`revertClear`, `revertCommit`, `permissionList`, `fim`, `fimAbort`, `voiceModels`,
+`revertClear`, `revertCommit`, `locationInfo`, `worktreeList`, `worktreeCreate`, `worktreeRemove`, `permissionList`, `fim`, `fimAbort`, `voiceModels`,
 `voiceSession`, `voiceWsConnect`, `voiceWsSend`, `voiceWsClose`.
+
+## Agent manager
+
+The Agent Manager editor tab (`Loophole: Toggle Agent Manager`, Ctrl/Cmd+Shift+Alt+M) runs several agents
+at once. Each agent is one CLI session pinned to a directory (`location.directory` on session create): the
+workspace folder, or a worktree the CLI creates through `/api/worktree`. Turns stream through the same
+`sendLLMMessage` path as chat, one request per agent, so agents never block each other. The UI lives in
+`browser/react/src/agent-manager-tsx/`.
 
 ## Settings
 

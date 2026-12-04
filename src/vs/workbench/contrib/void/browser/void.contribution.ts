@@ -121,3 +121,4 @@ import './reportIssueStatusBar.js'
 // register Expert Canvas (activity bar button + panel + editor tab)
 import './expertPane.js'
 import './expertCanvasEditorPane.js'
+import './agentManagerEditorPane.js'

@@ -355,3 +355,39 @@ export const truncateLoopholeCliText = (text: string, limit: number = CLI_TEXT_L
 	if (text.length <= limit) return text;
 	return `${text.slice(0, limit)}${LOOPHOLE_CLI_TRUNCATION_MARKER}`;
 };
+
+// ---- Projects and worktrees (parallel agents) ----
+
+/** `GET /api/location` (packages/schema/src/location.ts `Location.PublicInfo`). */
+export interface LoopholeCliLocationInfo {
+	directory: string;
+	project: {
+		id: string;
+		directory: string;
+		canonical: string;
+	};
+}
+
+/** `Worktree.Directory` (packages/schema/src/worktree.ts). */
+export interface LoopholeCliWorktreeInfo {
+	directory: string;
+	strategy?: string;
+}
+
+/** `POST /api/worktree` body (`Worktree.CreateInput`). */
+export interface LoopholeCliWorktreeCreateParams {
+	projectID: string;
+	/** Directory or branch to start from; the server default when omitted. */
+	from?: string;
+	branch?: string;
+	/** Parent directory for the new worktree. */
+	directory?: string;
+	name?: string;
+}
+
+/** `DELETE /api/worktree` body (`Worktree.RemoveInput`). */
+export interface LoopholeCliWorktreeRemoveParams {
+	projectID: string;
+	directory: string;
+	force: boolean;
+}
