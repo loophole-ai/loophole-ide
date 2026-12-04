@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------*/
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight, FileText, Loader2, Pencil, Search, Terminal, X } from 'lucide-react';
+import { Check, ChevronRight, FileText, HelpCircle, Loader2, Pencil, Search, Terminal, X } from 'lucide-react';
 import '../styles.css';
 import { useAccessor, useIsDark } from '../util/services.js';
 import {
@@ -12,6 +12,7 @@ import {
 	expertCanvasStore,
 	expertModelRef,
 	modelLabel,
+	type ExpertQuestion,
 	type ExpertState,
 	type ToolActivity,
 } from './expertCanvasStore.js';
@@ -20,6 +21,7 @@ import { EXPERTS, expertById, toolDisplayName } from './expertDefs.js';
 import { parsePlan, parseQaVerdict, runExpert, planPromptFor } from './expertRunner.js';
 import { beginNewEntry, flush, initExpertHistory } from './expertHistoryService.js';
 import { ExpertHistoryList } from './ExpertHistoryList.js';
+import { ExpertQuestions, hasPendingQuestion } from './ExpertQuestionCard.js';
 
 /** How many times QA may send the work back to the engineer before the team stops. */
 const MAX_FIX_ROUNDS = 2;
@@ -216,6 +218,7 @@ const toolTarget = (t: ToolActivity): string =>
 const ToolIcon = ({ name }: { name: string }) => {
 	const n = name.toLowerCase();
 	const cls = 'flex-shrink-0 text-loophole-fg-4';
+	if (n === 'question') return <HelpCircle size={12} className={cls} />;
 	if (/(bash|shell|command|run)/.test(n)) return <Terminal size={12} className={cls} />;
 	if (/(edit|write|patch|create|delete)/.test(n)) return <Pencil size={12} className={cls} />;
 	if (/(grep|glob|search|find|list)/.test(n)) return <Search size={12} className={cls} />;
@@ -244,9 +247,10 @@ const FeedAvatar = ({ expert, size = 28 }: { expert: ExpertState | (typeof EXPER
 	/>
 );
 
-const ToolRow = ({ tool }: { tool: ToolActivity }) => {
+const ToolRow = ({ tool, waiting }: { tool: ToolActivity; waiting?: boolean }) => {
 	const right =
-		tool.status === 'success' ? <Check size={12} className="text-green-400" />
+		waiting ? <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" title="Waiting for your answer" />
+			: tool.status === 'success' ? <Check size={12} className="text-green-400" />
 			: tool.status === 'error' || tool.status === 'rejected' ? <X size={12} className="text-red-400" />
 				: tool.status === 'awaiting-approval' ? null
 					: <Loader2 size={12} className="animate-spin text-yellow-400" />;
@@ -295,11 +299,12 @@ const SummaryBox = ({ lines, failed }: { lines: string[]; failed: boolean }) => 
 	</div>
 );
 
-const ExpertTurn = ({ expert, kind, task, tools, elapsed, isRunning, children }: {
+const ExpertTurn = ({ expert, kind, task, tools, questions, elapsed, isRunning, children }: {
 	expert: ExpertState;
 	kind: TurnKind;
 	task: string;
 	tools: ToolActivity[];
+	questions: ExpertQuestion[];
 	elapsed?: string;
 	isRunning: boolean;
 	children?: React.ReactNode;
@@ -353,12 +358,14 @@ const ExpertTurn = ({ expert, kind, task, tools, elapsed, isRunning, children }:
 						</button>
 						{open && tools.length > 0 && (
 							<ul className="border-t border-loophole-border-4 py-1">
-								{tools.map(t => <ToolRow key={t.id} tool={t} />)}
+								{tools.map(t => <ToolRow key={t.id} tool={t} waiting={t.toolName.toLowerCase() === 'question' && t.status !== 'success' && t.status !== 'error' && hasPendingQuestion(questions, expert.id)} />)}
 							</ul>
 						)}
 						{pending.map(t => <ApproveBox key={t.id} expertName={expert.name} tool={t} />)}
 					</div>
 				)}
+
+				<ExpertQuestions questions={questions} expertName={expert.name} />
 
 				{children}
 				{lines.length > 0 && <SummaryBox lines={lines} failed={kind === 'failed'} />}
@@ -367,9 +374,10 @@ const ExpertTurn = ({ expert, kind, task, tools, elapsed, isRunning, children }:
 	);
 };
 
-const ActivityFeed = ({ experts, toolActivities, goal, enabledIds, isRunning }: {
+const ActivityFeed = ({ experts, toolActivities, questions, goal, enabledIds, isRunning }: {
 	experts: ExpertState[];
 	toolActivities: ToolActivity[];
+	questions: ExpertQuestion[];
 	goal: string;
 	enabledIds: string[];
 	isRunning: boolean;
@@ -400,7 +408,7 @@ const ActivityFeed = ({ experts, toolActivities, goal, enabledIds, isRunning }: 
 
 	const toolsOf = (id: string) => toolActivities.filter(t => t.expertId === id);
 	const kindOf = (e: ExpertState): TurnKind =>
-		e.status === 'working' ? (toolsOf(e.id).some(t => t.status === 'awaiting-approval') ? 'waiting' : 'working')
+		e.status === 'working' ? (toolsOf(e.id).some(t => t.status === 'awaiting-approval') || hasPendingQuestion(questions, e.id) ? 'waiting' : 'working')
 			: e.status === 'done' ? 'done'
 				: e.status === 'failed' ? 'failed'
 					: 'queued';
@@ -435,6 +443,7 @@ const ActivityFeed = ({ experts, toolActivities, goal, enabledIds, isRunning }: 
 						kind={kind}
 						task={taskOf(expert, plannedTask.get(expert.id))}
 						tools={toolsOf(expert.id)}
+						questions={questions.filter(q => q.expertId === expert.id)}
 						elapsed={timings[expert.id]}
 						isRunning={isRunning}
 					>
@@ -474,6 +483,7 @@ export const ExpertCanvas = () => {
 
 	const [storeState, setStoreState] = useState(() => expertCanvasStore.getState());
 	const [toolActivities, setToolActivities] = useState(() => expertCanvasStore.getToolActivities());
+	const [questions, setQuestions] = useState(() => expertCanvasStore.getQuestions());
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [prompt, setPrompt] = useState('');
 	const [atQuery, setAtQuery] = useState<string | null>(null);
@@ -489,6 +499,7 @@ export const ExpertCanvas = () => {
 	useEffect(() => expertCanvasStore.subscribe(() => {
 		setStoreState({ ...expertCanvasStore.getState() });
 		setToolActivities([...expertCanvasStore.getToolActivities()]);
+		setQuestions([...expertCanvasStore.getQuestions()]);
 	}), []);
 
 	// Wire the encrypted, on-disk expert history (separate from chat + CLI).
@@ -771,6 +782,7 @@ export const ExpertCanvas = () => {
 						<ActivityFeed
 							experts={storeExperts}
 							toolActivities={toolActivities}
+							questions={questions}
 							goal={storeState.currentGoal}
 							enabledIds={enabledIds}
 							isRunning={isRunning}

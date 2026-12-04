@@ -13,6 +13,8 @@
  * survive a reload.
  */
 
+import type { LoopholeCliFormRequest } from '../../../../common/loopholeCliTypes.js';
+import type { FormAnswer } from '../sidebar-tsx/cliFormLogic.js';
 import { ExpertState, ExpertMessage, CanvasState, ExpertStatus, resetExperts } from './expertCanvasRunState.js';
 export { ExpertState, ExpertMessage, CanvasState, ExpertStatus };
 
@@ -61,6 +63,23 @@ export interface ToolActivity {
 	toolCallId: string;
 }
 
+// ── Questions an expert asks the user ────────────────────────────────────────
+//
+// The CLI's question tool pauses the turn until the form is answered or
+// dismissed. The runner puts each form here; the sidebar and the canvas tab draw
+// it and send the answer back to the CLI session the form came from.
+
+export type ExpertQuestionStatus = 'pending' | 'answered' | 'skipped';
+
+export interface ExpertQuestion {
+	/** The CLI form id. */
+	id: string;
+	expertId: string;
+	form: LoopholeCliFormRequest;
+	status: ExpertQuestionStatus;
+	answer?: FormAnswer;
+}
+
 class ExpertCanvasStore {
 	private state: CanvasState = {
 		currentGoal: '',
@@ -69,6 +88,7 @@ class ExpertCanvasStore {
 	};
 
 	private toolActivities: ToolActivity[] = [];
+	private questions: ExpertQuestion[] = [];
 	/** Resolves when the user approves or rejects a pending tool. */
 	private approvalWaiters = new Map<string, (approved: boolean) => void>();
 
@@ -80,6 +100,10 @@ class ExpertCanvasStore {
 
 	getToolActivities(): ToolActivity[] {
 		return this.toolActivities;
+	}
+
+	getQuestions(): ExpertQuestion[] {
+		return this.questions;
 	}
 
 	subscribe(fn: () => void): () => void {
@@ -107,12 +131,14 @@ class ExpertCanvasStore {
 		const experts = resetExperts().filter(e => enabledIds.includes(e.id));
 		this.state = { currentGoal: goal, isRunning: true, experts };
 		this.toolActivities = [];
+		this.questions = [];
 		this.notify();
 	}
 
 	/** Direct @mention — only resets the named expert, keeps others intact. */
 	directMessage(expertId: string, goal: string) {
 		this.rejectAllApprovals();
+		this.questions = this.questions.filter(q => q.expertId !== expertId);
 		this.state = {
 			...this.state,
 			currentGoal: goal,
@@ -131,6 +157,7 @@ class ExpertCanvasStore {
 		this.rejectAllApprovals();
 		this.state = { currentGoal: '', isRunning: false, experts: resetExperts() };
 		this.toolActivities = [];
+		this.questions = [];
 		this.notify();
 	}
 
@@ -144,6 +171,7 @@ class ExpertCanvasStore {
 		this.rejectAllApprovals();
 		this.state = { ...state, isRunning: false };
 		this.toolActivities = toolActivities;
+		this.questions = [];
 		this.notify();
 	}
 
@@ -229,6 +257,20 @@ class ExpertCanvasStore {
 				return { ...e, messages: msgs };
 			}),
 		};
+		this.notify();
+	}
+
+	// ---- Questions ----
+
+	/** A form the expert is waiting on. A repeated form id is the same question, not a new one. */
+	addQuestion(expertId: string, form: LoopholeCliFormRequest) {
+		if (this.questions.some(q => q.id === form.id)) { return; }
+		this.questions = [...this.questions, { id: form.id, expertId, form, status: 'pending' }];
+		this.notify();
+	}
+
+	resolveQuestion(id: string, status: 'answered' | 'skipped', answer?: FormAnswer) {
+		this.questions = this.questions.map(q => (q.id === id && q.status === 'pending' ? { ...q, status, answer } : q));
 		this.notify();
 	}
 

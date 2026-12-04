@@ -21,6 +21,10 @@
  *      as always-allowed in Settings.
  *   3. A per-expert model, passed as `cliModel`.
  *   4. The user's per-expert prompt, rules and skills from Settings > Experts.
+ *   5. Questions. When an expert uses the question tool the CLI pauses the turn
+ *      until the form is answered, so the form is handed to the canvas (see
+ *      expertCanvasStore.addQuestion) and any form still open when the turn ends
+ *      is dismissed, so the CLI is never left waiting on an answer nobody can give.
  */
 
 import type { ILLMMessageService } from '../../../../common/sendLLMMessageService.js';
@@ -48,7 +52,9 @@ type PermissionKind = 'write' | 'run' | 'other';
 /** Buckets a CLI permission action (`edit`, `bash`, `read`, ...). */
 const permissionKindOf = (action: string): PermissionKind => {
 	const a = action.toLowerCase();
-	if (a === 'edit' || a === 'write' || a === 'patch' || a === 'apply_patch' || a === 'multiedit' || a === 'multi_edit') return 'write';
+	// `delete` is a write: a read-only role must not be able to remove files, and the
+	// others should be asked first, exactly as for an edit.
+	if (a === 'edit' || a === 'write' || a === 'patch' || a === 'apply_patch' || a === 'multiedit' || a === 'multi_edit' || a === 'delete') return 'write';
 	if (a === 'bash' || a === 'shell' || a === 'command' || a === 'run') return 'run';
 	return 'other';
 };
@@ -61,6 +67,11 @@ const describePermission = (p: CliPermissionRequest): string => {
 
 const describeTool = (tool: CliToolState): string => {
 	const input = tool.input ?? {};
+	if (tool.name.toLowerCase() === 'question') {
+		const first = Array.isArray(input.questions) ? input.questions[0] as { question?: unknown; header?: unknown } | undefined : undefined;
+		const text = typeof first?.question === 'string' ? first.question : typeof first?.header === 'string' ? first.header : '';
+		return text ? text.slice(0, 90) : 'question';
+	}
 	const target = (input.filePath ?? input.path ?? input.pattern ?? input.command ?? input.url) as unknown;
 	if (typeof target !== 'string' || !target) return tool.name;
 	return `${tool.name} ${target.split(/[\\/]/).pop() || target}`.slice(0, 70);
@@ -112,6 +123,10 @@ export const runExpert = async (args: RunExpertArgs): Promise<string> => {
 	// The CLI lists tools as one ordered snapshot per update; remember what has
 	// already been shown so each call is added once and then updated in place.
 	const shownTools = new Set<string>();
+
+	// Forms (the question tool) this turn has raised, with the CLI session each one
+	// belongs to. That is not always this turn's session: a subagent asks in its own.
+	const openForms = new Map<string, string>();
 
 	const result = await new Promise<{ type: 'done'; fullText: string } | { type: 'error'; message: string } | { type: 'cancelled' }>((resolve) => {
 		let settled = false;
@@ -200,6 +215,15 @@ export const runExpert = async (args: RunExpertArgs): Promise<string> => {
 			onPermission: ({ permission }) => {
 				void handlePermission(permission);
 			},
+			onForm: ({ form }) => {
+				// A role with no tools cannot ask either: dismiss it so it writes its answer.
+				if (expert.noTools) {
+					void cliService.formCancel(form.sessionID, form.id).catch(() => { /* the turn may already be over */ });
+					return;
+				}
+				openForms.set(form.id, form.sessionID);
+				store.addQuestion(expert.id, form);
+			},
 			onFinalMessage: ({ fullText }) => settle({ type: 'done', fullText }),
 			onError: ({ message }) => settle({ type: 'error', message }),
 			onAbort: () => settle({ type: 'cancelled' }),
@@ -220,6 +244,15 @@ export const runExpert = async (args: RunExpertArgs): Promise<string> => {
 		}, 200);
 		pollGuard = setTimeout(() => clearInterval(poll), REQUEST_POLL_TIMEOUT_MS);
 	});
+
+	// However the turn ended, dismiss any question still open. After Stop the CLI
+	// may still be parked on the form, and the card must not stay on screen.
+	for (const [formId, sessionID] of openForms) {
+		const q = store.getQuestions().find(item => item.id === formId);
+		if (q && q.status !== 'pending') continue; // already answered or skipped
+		store.resolveQuestion(formId, 'skipped');
+		await cliService.formCancel(sessionID, formId).catch(() => { /* already gone */ });
+	}
 
 	if (result.type === 'cancelled') {
 		store.setExpertStatus(expert.id, 'idle');

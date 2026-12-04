@@ -10,12 +10,14 @@ import {
 	expertCanvasStore,
 	modelLabel,
 	expertModelRef,
+	type ExpertQuestion,
 	type ExpertState,
 	type ExpertMessage,
 } from './expertCanvasStore.js';
 import { EXPERTS } from './expertDefs.js';
 import { toolDisplayName } from './expertDefs.js';
 import { flush, initExpertHistory } from './expertHistoryService.js';
+import { ExpertQuestions } from './ExpertQuestionCard.js';
 
 // ---- Status badge ----
 type StatusType = ExpertState['status'];
@@ -221,9 +223,10 @@ const MessageBubble = ({ msg }: { msg: ExpertMessage }) => {
 	);
 };
 
-const AgentColumn = ({ expert, isActive, toolActivities }: {
+const AgentColumn = ({ expert, isActive, toolActivities, questions }: {
 	expert: ExpertState;
 	isActive: boolean;
+	questions: ExpertQuestion[];
 	toolActivities: { id: string, toolName: string, title: string, status: string }[];
 }) => {
 	const bottomRef = useRef<HTMLDivElement>(null);
@@ -234,6 +237,7 @@ const AgentColumn = ({ expert, isActive, toolActivities }: {
 	}, [expert.messages.length, expert.messages[expert.messages.length - 1]?.content]);
 
 	const badge = STATUS_BADGE[expert.status];
+	const myQuestions = useMemo(() => questions.filter(q => q.expertId === expert.id), [questions, expert.id]);
 	const myTools = useMemo(
 		() => toolActivities.filter(t => t.expertId === expert.id),
 		[toolActivities, expert.id],
@@ -260,7 +264,7 @@ const AgentColumn = ({ expert, isActive, toolActivities }: {
 			</div>
 
 			<div className="flex-1 overflow-y-auto px-3 py-2 space-y-3">
-				{expert.messages.length === 0 && myTools.length === 0 ? (
+				{expert.messages.length === 0 && myTools.length === 0 && myQuestions.length === 0 ? (
 					<div className="text-[10px] text-loophole-fg-4 mt-2 select-none">
 						{expert.status === 'skipped'
 							? (expert.skipReason ?? 'Not needed for this goal.')
@@ -270,6 +274,7 @@ const AgentColumn = ({ expert, isActive, toolActivities }: {
 					<>
 						<Messages messages={expert.messages} />
 						<ToolActivityList activity={myTools} />
+						<ExpertQuestions questions={myQuestions} expertName={expert.name} />
 					</>
 				)}
 				<div ref={bottomRef} />
@@ -336,12 +341,14 @@ export const ExpertCanvasPage = () => {
 	}, [accessor]);
 	const [state, setState] = useState(() => expertCanvasStore.getState());
 	const [toolActivities, setToolActivities] = useState(() => expertCanvasStore.getToolActivities());
+	const [questions, setQuestions] = useState(() => expertCanvasStore.getQuestions());
 	const [activeExpertId, setActiveExpertId] = useState<string | null>(null);
 
 	useEffect(() => {
 		return expertCanvasStore.subscribe(() => {
 			setState({ ...expertCanvasStore.getState() });
 			setToolActivities([...expertCanvasStore.getToolActivities()]);
+			setQuestions([...expertCanvasStore.getQuestions()]);
 		});
 	}, []);
 
@@ -381,6 +388,7 @@ export const ExpertCanvasPage = () => {
 								expert={expert}
 								isActive={activeExpertId === expert.id}
 								toolActivities={toolActivities}
+								questions={questions}
 							/>
 						))}
 					</div>
