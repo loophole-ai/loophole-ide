@@ -5,7 +5,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import '../styles.css';
-import { useAccessor } from '../util/services.js';
+import { useAccessor, useIsDark } from '../util/services.js';
 import { ChatMarkdownRender } from '../markdown/ChatMarkdownRender.js';
 import { StorageScope, StorageTarget } from '../../../../../../../platform/storage/common/storage.js';
 import {
@@ -180,6 +180,7 @@ const TabBar = ({ onNew }: { onNew: () => void }) => {
 
 export const AgentManager = () => {
 	const accessor = useAccessor()
+	const isDark = useIsDark()
 	const state = useAgentManager()
 	const [showNew, setShowNew] = useState(false)
 	const [confirmRemove, setConfirmRemove] = useState<AgentSession | null>(null)
@@ -230,6 +231,7 @@ export const AgentManager = () => {
 	}
 
 	return (
+		<div className={`@@loophole-scope ${isDark ? 'dark' : ''}`} style={{ width: '100%', height: '100%' }}>
 		<div className='relative flex w-full h-full text-loophole-fg-1 bg-loophole-bg-1'>
 			{/* sidebar */}
 			{!state.sidebarCollapsed && (
@@ -287,6 +289,7 @@ export const AgentManager = () => {
 					</div>
 				</div>
 			)}
+		</div>
 		</div>
 	)
 }
