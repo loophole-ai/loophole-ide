@@ -46,7 +46,4 @@ export type LoopholeCliCustomProvider = {
 	apiKey?: string
 }
 
-/** Expert Canvas settings, edited in Settings > Experts. */
-export const LoopholeExpertsModelsSettingId = 'loophole.experts.models'
-export const LoopholeExpertsDisabledSettingId = 'loophole.experts.disabled'
-export const LoopholeExpertsAutoApproveSettingId = 'loophole.experts.autoApprove'
+// Expert Canvas removed.
